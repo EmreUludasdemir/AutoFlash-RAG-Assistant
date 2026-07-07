@@ -1,4 +1,4 @@
-from main import is_out_of_scope_security_query
+from query_logic import is_out_of_scope_security_query
 
 
 def test_detects_seed_key_recovery_request():

@@ -15,11 +15,12 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from foundry_setup import initialize_manager, load_model_with_webgpu_fallback  # noqa: E402
-from config import configure_logging  # noqa: E402
-from main import (  # noqa: E402
-    APP_NAME,
-    CHAT_MODEL,
-    EMBEDDING_MODEL,
+from chat_history import (  # noqa: E402
+    recent_history,
+    rewrite_query_with_history,
+)
+from config import APP_NAME, CHAT_MODEL, EMBEDDING_MODEL, configure_logging  # noqa: E402
+from query_logic import (  # noqa: E402
     abstention_answer,
     is_out_of_scope_security_query,
     is_turkish_query,
@@ -45,14 +46,6 @@ def language_instruction(query: str) -> str:
     if is_turkish_query(query):
         return "The user's question is in Turkish. Answer in Turkish."
     return "The user's question is in English. Answer in English."
-
-
-HISTORY_TURNS = 3
-
-
-def recent_history(messages: list[dict[str, str]], turns: int = HISTORY_TURNS) -> list[dict[str, str]]:
-    """Return the last `turns` user/assistant exchanges, oldest first."""
-    return messages[-(turns * 2):] if messages else []
 
 
 def grounded_messages(
@@ -92,56 +85,6 @@ def stream_chat(chat_client: Any, messages: list[dict[str, str]]):
         content = chunk.choices[0].delta.content
         if content:
             yield content
-
-
-def history_transcript(history: list[dict[str, str]]) -> str:
-    lines = []
-    for message in history:
-        speaker = "User" if message["role"] == "user" else "Assistant"
-        lines.append(f"{speaker}: {message['content']}")
-    return "\n".join(lines)
-
-
-def rewrite_query_with_history(chat_client: Any, query: str, history: list[dict[str, str]]) -> str:
-    """Resolve an elliptical follow-up into a standalone search query.
-
-    Retrieval has no memory of prior turns, so "What does it return exactly?"
-    finds nothing on its own. Ask the chat model to fold in the conversation
-    history before we embed/search; on any failure or empty output, fall back
-    to the raw query so retrieval still runs.
-    """
-    if not history:
-        return query
-
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "Rewrite the user's latest message into a short, standalone "
-                "search query for a document retrieval system. Resolve any "
-                "pronouns or references (e.g. 'it', 'that service') using the "
-                "conversation history below. Output ONLY the rewritten query "
-                "text on a single line: no quotes, no explanation, no prefix. "
-                "Prefer English technical terms even if the conversation is in "
-                "Turkish.\n\n"
-                f"Conversation history:\n{history_transcript(history)}"
-            ),
-        },
-        {"role": "user", "content": query},
-    ]
-    try:
-        parts = []
-        for chunk in chat_client.complete_streaming_chat(messages):
-            if not chunk.choices:
-                continue
-            content = chunk.choices[0].delta.content
-            if content:
-                parts.append(content)
-        raw = "".join(parts).strip()
-        rewritten = raw.splitlines()[0].strip().strip('"').strip() if raw else ""
-        return rewritten or query
-    except Exception:
-        return query
 
 
 @st.cache_resource(show_spinner="Loading local RAG resources...")

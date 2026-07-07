@@ -13,10 +13,8 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from foundry_setup import initialize_manager, load_model_with_webgpu_fallback
-from main import (  # noqa: E402
-    APP_NAME,
-    CHAT_MODEL,
-    EMBEDDING_MODEL,
+from config import APP_NAME, CHAT_MODEL, EMBEDDING_MODEL  # noqa: E402
+from query_logic import (  # noqa: E402
     abstention_answer,
     direct_grounded_answer,
     is_out_of_scope_security_query,
