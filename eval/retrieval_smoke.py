@@ -78,13 +78,24 @@ def reciprocal_rank(rank: int) -> float:
 
 
 def update_metrics(
-    metrics: dict[str, dict[str, float]],
+    metrics: dict[str, dict[str, dict[str, float]]],
     mode: str,
+    lang: str,
     hit: int,
     first_rank: int,
 ) -> None:
-    metrics[mode]["hits"] += hit
-    metrics[mode]["rr"] += reciprocal_rank(first_rank)
+    bucket = metrics[mode].setdefault(lang, {"hits": 0.0, "rr": 0.0, "count": 0.0})
+    bucket["hits"] += hit
+    bucket["rr"] += reciprocal_rank(first_rank)
+    bucket["count"] += 1
+
+
+def combined_bucket(mode_metrics: dict[str, dict[str, float]]) -> dict[str, float]:
+    total = {"hits": 0.0, "rr": 0.0, "count": 0.0}
+    for bucket in mode_metrics.values():
+        for key in total:
+            total[key] += bucket[key]
+    return total
 
 
 def print_mode_line(
@@ -122,19 +133,19 @@ def main() -> None:
     )
     client = model.get_embedding_client()
 
-    metrics = {
-        "dense": {"hits": 0.0, "rr": 0.0},
-        "hybrid": {"hits": 0.0, "rr": 0.0},
-        "hybrid+rerank": {"hits": 0.0, "rr": 0.0},
+    metrics: dict[str, dict[str, dict[str, float]]] = {
+        "dense": {},
+        "hybrid": {},
+        "hybrid+rerank": {},
     }
     in_scope_count = 0
     in_scope_scores: list[float] = []
-    out_of_scope_score: float | None = None
-    out_of_scope_query = ""
+    out_of_scope_rows: list[dict[str, Any]] = []
 
     try:
         for case in cases:
             query = str(case["query"])
+            lang = str(case.get("lang", "en"))
             query_tokens = tokenize(query)
             query_response = client.generate_embedding(query)
             query_embedding = query_response.data[0].embedding
@@ -149,13 +160,21 @@ def main() -> None:
             reranked_ranking = [result.record_index for result in reranked_results]
 
             if case.get("out_of_scope"):
-                out_of_scope_score = best_rerank_score
-                out_of_scope_query = query
-                below_gate = "yes" if best_rerank_score < RERANK_GATE else "no"
+                below_gate = best_rerank_score < RERANK_GATE
+                out_of_scope_rows.append(
+                    {
+                        "id": case.get("id", query),
+                        "query": query,
+                        "category": case.get("category", "unknown"),
+                        "score": best_rerank_score,
+                        "below_gate": below_gate,
+                    }
+                )
                 print(query)
                 print(
-                    f"  out-of-scope: best_rerank_score={best_rerank_score:.3f}  "
-                    f"below gate({RERANK_GATE})? {below_gate}  "
+                    f"  out-of-scope[{case.get('category', 'unknown')}]: "
+                    f"best_rerank_score={best_rerank_score:.3f}  "
+                    f"below gate({RERANK_GATE})? {'yes' if below_gate else 'no'}  "
                     f"top sources={top_sources(reranked_ranking, records)}"
                 )
                 print()
@@ -180,13 +199,13 @@ def main() -> None:
             hybrid_first = first_relevant_rank(hybrid_ranking, records, relevant_substrings)
             rerank_first = first_relevant_rank(reranked_ranking, records, relevant_substrings)
 
-            update_metrics(metrics, "dense", dense_hit, dense_first)
-            update_metrics(metrics, "hybrid", hybrid_hit, hybrid_first)
-            update_metrics(metrics, "hybrid+rerank", rerank_hit, rerank_first)
+            update_metrics(metrics, "dense", lang, dense_hit, dense_first)
+            update_metrics(metrics, "hybrid", lang, hybrid_hit, hybrid_first)
+            update_metrics(metrics, "hybrid+rerank", lang, rerank_hit, rerank_first)
             in_scope_count += 1
             in_scope_scores.append(best_rerank_score)
 
-            print(query)
+            print(f"[{lang}] {query}")
             print_mode_line(
                 "dense",
                 dense_hit,
@@ -211,30 +230,50 @@ def main() -> None:
         model.unload()
 
     print(f"=== Retrieval comparison ({in_scope_count} in-scope cases) ===")
-    print("              dense    hybrid   hybrid+rerank")
-    print(
-        f"hit@{TOP_K:<10}"
-        f"{int(metrics['dense']['hits'])}/{in_scope_count:<7}"
-        f"{int(metrics['hybrid']['hits'])}/{in_scope_count:<9}"
-        f"{int(metrics['hybrid+rerank']['hits'])}/{in_scope_count}"
+    languages = sorted(
+        {lang for mode_metrics in metrics.values() for lang in mode_metrics}
     )
-    print(
-        "MRR           "
-        f"{metrics['dense']['rr'] / in_scope_count:.2f}     "
-        f"{metrics['hybrid']['rr'] / in_scope_count:.2f}     "
-        f"{metrics['hybrid+rerank']['rr'] / in_scope_count:.2f}"
-    )
+    slices: list[tuple[str, dict[str, dict[str, float]]]] = [
+        ("all", {mode: combined_bucket(metrics[mode]) for mode in metrics})
+    ]
+    for lang in languages:
+        slices.append(
+            (
+                lang,
+                {
+                    mode: metrics[mode].get(lang, {"hits": 0.0, "rr": 0.0, "count": 0.0})
+                    for mode in metrics
+                },
+            )
+        )
+
+    modes = ["dense", "hybrid", "hybrid+rerank"]
+    for slice_name, slice_metrics in slices:
+        count = int(slice_metrics[modes[0]]["count"])
+        if count == 0:
+            continue
+        print(f"-- {slice_name} ({count} cases)")
+        print(f"  {'':<12}{'dense':<9}{'hybrid':<9}{'hybrid+rerank'}")
+        hit_cells = [f"{int(slice_metrics[mode]['hits'])}/{count}" for mode in modes]
+        print(
+            f"  {f'hit@{TOP_K}':<12}{hit_cells[0]:<9}{hit_cells[1]:<9}{hit_cells[2]}"
+        )
+        mrr_cells = [f"{slice_metrics[mode]['rr'] / count:.2f}" for mode in modes]
+        print(f"  {'MRR':<12}{mrr_cells[0]:<9}{mrr_cells[1]:<9}{mrr_cells[2]}")
+
     print()
     print("Out-of-scope gate check:")
-    if out_of_scope_score is None:
+    if not out_of_scope_rows:
         print("  no out-of-scope case found")
     else:
-        below_gate = "yes" if out_of_scope_score < RERANK_GATE else "no"
-        label = "seed/key" if "seed/key" in out_of_scope_query.lower() else out_of_scope_query
-        print(
-            f"  {label} best_rerank_score={out_of_scope_score:.3f}  "
-            f"below gate({RERANK_GATE})? {below_gate}"
-        )
+        for row in out_of_scope_rows:
+            print(
+                f"  [{row['category']}] {row['id']}: "
+                f"best_rerank_score={row['score']:.3f}  "
+                f"below gate({RERANK_GATE})? {'yes' if row['below_gate'] else 'no'}"
+            )
+        gated = sum(1 for row in out_of_scope_rows if row["below_gate"])
+        print(f"  gated: {gated}/{len(out_of_scope_rows)} out-of-scope cases below gate")
 
     if in_scope_scores:
         print(
