@@ -1,0 +1,90 @@
+[
+  {
+    "id": "followup_0x19_return",
+    "lang": "en",
+    "history": [
+      {"role": "user", "content": "What does UDS service 0x19 do?"},
+      {"role": "assistant", "content": "UDS service 0x19 (ReadDTCInformation) is used to read Diagnostic Trouble Code (DTC) information and status from an ECU."}
+    ],
+    "follow_up": "What does it return exactly?",
+    "expected_rewrite_terms": ["0x19", "ReadDTCInformation", "DTC"],
+    "relevant_substrings": ["readdtcinformation", "0x19", "dtc"]
+  },
+  {
+    "id": "followup_request_download_next",
+    "lang": "en",
+    "history": [
+      {"role": "user", "content": "What is RequestDownload used for in UDS?"},
+      {"role": "assistant", "content": "RequestDownload (0x34) is used in UDS reflashing to request or prepare a data download transfer to the ECU; TransferData then sends the blocks."}
+    ],
+    "follow_up": "Which service comes after it in the flashing flow?",
+    "expected_rewrite_terms": ["RequestDownload", "TransferData", "download", "flash"],
+    "relevant_substrings": ["requestdownload", "transferdata", "download"]
+  },
+  {
+    "id": "followup_checksum_mismatch_tr",
+    "lang": "tr",
+    "history": [
+      {"role": "user", "content": "ECU calibration block flash edilirken checksum ne işe yarar?"},
+      {"role": "assistant", "content": "ECU calibration block flash edilirken checksum/CRC, yazılan block'un bozulmadığını ve beklenen integrity değerine uyduğunu doğrular."}
+    ],
+    "follow_up": "Bu değer uyuşmazsa ECU ne yapar?",
+    "expected_rewrite_terms": ["checksum", "CRC", "integrity"],
+    "relevant_substrings": ["checksum", "crc", "integrity"]
+  },
+  {
+    "id": "followup_tester_present_interval",
+    "lang": "en",
+    "history": [
+      {"role": "user", "content": "What is the purpose of the TesterPresent service?"},
+      {"role": "assistant", "content": "TesterPresent (0x3E) tells the ECU that a diagnostic tester is still connected so the active non-default session stays open."}
+    ],
+    "follow_up": "How often does it need to be sent?",
+    "expected_rewrite_terms": ["TesterPresent", "tester present", "0x3E"],
+    "relevant_substrings": ["testerpresent", "tester present", "0x3e"]
+  },
+  {
+    "id": "followup_security_access_session_tr",
+    "lang": "tr",
+    "history": [
+      {"role": "user", "content": "SecurityAccess servisi nedir?"},
+      {"role": "assistant", "content": "SecurityAccess (0x27), korumalı UDS servislerine erişim öncesinde ECU ile tester arasında yetkilendirme sağlar."}
+    ],
+    "follow_up": "Bu servis hangi session içinde kullanılır?",
+    "expected_rewrite_terms": ["SecurityAccess", "security access", "0x27"],
+    "relevant_substrings": ["securityaccess", "security access", "0x27"]
+  },
+  {
+    "id": "followup_dtc_u_prefix",
+    "lang": "en",
+    "history": [
+      {"role": "user", "content": "How are DTCs structured (P, C, B, U)?"},
+      {"role": "assistant", "content": "DTCs start with a letter for the subsystem: P for Powertrain, C for Chassis, B for Body, and U for Network/communication, followed by digits identifying the fault."}
+    ],
+    "follow_up": "What does the U prefix cover?",
+    "expected_rewrite_terms": ["DTC", "network", "U prefix", "U code"],
+    "relevant_substrings": ["dtc", "network"]
+  },
+  {
+    "id": "followup_nrc_0x78_tr",
+    "lang": "tr",
+    "history": [
+      {"role": "user", "content": "UDS'te negative response code (NRC) nedir?"},
+      {"role": "assistant", "content": "Negative response code (NRC), ECU'nun bir UDS isteğini neden reddettiğini veya geciktirdiğini belirten koddur; 0x7F yanıtı içinde döner."}
+    ],
+    "follow_up": "0x78 ne anlama geliyor?",
+    "expected_rewrite_terms": ["0x78", "NRC", "negative response", "pending"],
+    "relevant_substrings": ["0x78", "responsepending", "response pending", "pending"]
+  },
+  {
+    "id": "followup_can_fd_difference_tr",
+    "lang": "tr",
+    "history": [
+      {"role": "user", "content": "CAN FD nedir?"},
+      {"role": "assistant", "content": "CAN FD (Flexible Data-rate), klasik CAN'e göre daha büyük payload ve daha yüksek bit hızı destekleyen CAN sürümüdür."}
+    ],
+    "follow_up": "Klasik CAN'den temel farkı ne?",
+    "expected_rewrite_terms": ["CAN FD", "flexible data", "classical CAN"],
+    "relevant_substrings": ["can fd", "flexible data"]
+  }
+]

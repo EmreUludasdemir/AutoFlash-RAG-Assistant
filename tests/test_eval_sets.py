@@ -67,6 +67,23 @@ def test_answer_eval_set_schema():
             assert not case["must_cite"], case["id"]
 
 
+def test_multiturn_eval_set_schema():
+    cases = load("multiturn_eval_set.json")
+    ids = [case["id"] for case in cases]
+    assert len(ids) == len(set(ids)), "duplicate ids"
+    for case in cases:
+        assert case.get("lang") in {"en", "tr"}, case["id"]
+        assert str(case["follow_up"]).strip(), case["id"]
+        history = case["history"]
+        assert history, case["id"]
+        assert history[0]["role"] == "user", case["id"]
+        assert all(m["role"] in {"user", "assistant"} for m in history), case["id"]
+        assert case["expected_rewrite_terms"], case["id"]
+        # single-character terms match almost any rewrite; require real terms
+        assert all(len(str(t)) >= 3 for t in case["expected_rewrite_terms"]), case["id"]
+        assert case["relevant_substrings"], case["id"]
+
+
 def test_answer_eval_guard_agrees_with_abstain_labels():
     for case in load("answer_eval_set.json"):
         if not case["should_abstain"]:
