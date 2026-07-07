@@ -1,5 +1,7 @@
 # AutoFlash RAG Assistant
 
+[![CI](https://github.com/EmreUludasdemir/AutoFlash-RAG-Assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/EmreUludasdemir/AutoFlash-RAG-Assistant/actions/workflows/ci.yml)
+
 A **fully offline** retrieval-augmented generation (RAG) assistant for **ECU diagnostics and UDS engineering knowledge**, running entirely on-device with [Microsoft Foundry Local](https://learn.microsoft.com/en-us/azure/foundry-local/). Ask questions about UDS services, OBD-II, CAN, DTCs, and ECU reflashing concepts in **English or Turkish** and get grounded, source-cited answers — with the system safely abstaining on out-of-scope requests.
 
 **Author:** Emre Uludaşdemir · [GitHub](https://github.com/EmreUludasdemir) · [LinkedIn](https://www.linkedin.com/in/emre-uluda%C5%9Fdemir-297902284/)
@@ -80,39 +82,25 @@ All evaluation runs offline. Reproduce with the commands in [Setup & Run](#setup
 
 ### Retrieval quality — `eval/retrieval_smoke.py`
 
-Each stage of the pipeline measurably improves ranking (5 in-scope cases):
+**45 labeled cases** (25 English + 14 Turkish in-scope, 6 out-of-scope across *security* and *off-topic* categories), grounded in the udsoncan / CAN / OBD-II / flashing corpus. The harness reports hit@6 and MRR for dense-only vs. hybrid (RRF) vs. hybrid+rerank, **broken down by language** — Turkish queries are embedded as-is, so the TR slice directly measures cross-lingual retrieval quality of the multilingual embedding model on automotive jargon (e.g. *"arıza kodu"* vs. `DTC`).
 
-| Stage | hit@6 | MRR |
-|---|:---:|:---:|
-| Dense only | 4/5 | 0.69 |
-| + BM25 hybrid (RRF) | 5/5 | 0.90 |
-| + cross-encoder rerank | 5/5 | **1.00** |
+Historical baseline on the original 5-case set: dense 0.69 → hybrid 0.90 → hybrid+rerank **1.00** MRR (the token-heavy `0x22` query is a clear example: dense-only ranked it 8th, hybrid recovered it to rank 1). Baselines for the expanded 45-case set are recorded from the next run on the Foundry Local machine.
 
-The token-heavy `0x22` query is a clear example: dense-only missed it (rank 8), hybrid recovered it to rank 1.
+### Confidence gate — `eval/calibrate_gate.py`
 
-### Confidence gate — in-scope vs. out-of-scope separation
-
-| Query type | best rerank score |
-|---|:---:|
-| In-scope (e.g. UDS $19, checksum, DTC) | **3.63 – 6.75** |
-| Out-of-scope (seed/key recovery) | **−2.99** |
-
-With the gate at `0.0`, out-of-scope queries fall cleanly below it and the assistant abstains — the reranker score doubles as an out-of-scope detector.
+The gate is no longer justified by two anecdotal numbers: the calibration script runs the full pipeline over all 45 labeled cases, plots the in-scope vs. out-of-scope **rerank-score distributions and the answer/abstain ROC curve** (AUC), and reports the Youden-optimal threshold next to the configured `RERANK_GATE` (`eval/gate_calibration.png`). On the original set, in-scope best scores were **3.63 – 6.75** vs. **−2.99** for seed/key recovery — the reranker score doubles as an out-of-scope detector.
 
 ### Answer quality — `eval/answer_quality_eval.py`
 
-7 golden cases (English + Turkish), deterministic scoring:
+**31 golden cases** (Turkish-heavy: EN + TR pairs for the core topics), deterministic scoring on four axes per case: non-empty answer, citations present when required, expected technical terms present, and correct abstention on the 5 out-of-scope cases (seed/key, RSA-bypass, off-topic). The original 7-case set passed **7/7**; the expanded baseline is recorded from the next full run.
 
-| Check | Result |
-|---|:---:|
-| Passed | **7/7** |
-| Citations present (when expected) | 7/7 |
-| Expected terms present | 7/7 |
-| Correct abstention (out-of-scope) | 7/7 |
+### Multi-turn rewrite — `eval/multiturn_eval.py`
 
-### Unit tests — `pytest`
+8 EN/TR conversations where the follow-up is elliptical (*"What does it return exactly?"*, *"0x78 ne anlama geliyor?"*). Measures whether the history-aware rewrite recovers the referenced topic, and compares retrieval hit@6 / gate decision for the rewritten query vs. the raw follow-up — quantifying what the rewrite layer is actually worth.
 
-`pytest -q` → **9 passed**: RRF fusion ordering, BM25 tokenization, the confidence-gate decision, the out-of-scope security guard, and config invariants. No models are loaded, so the suite is fast and offline.
+### Unit tests — `pytest` (CI on every push)
+
+`pytest -q` → **35 passed** in <1s: RRF fusion ordering, BM25 tokenization, the confidence-gate decision, the security guard, TR/EN language routing, history windowing + rewrite fallbacks, ROC/AUC/Youden math, eval-set schema consistency, and config invariants. No models are loaded, so the same suite runs offline and in GitHub Actions.
 
 ---
 
@@ -146,18 +134,24 @@ It deliberately **excludes** security-bypass content — seed/key recovery algor
 ```
 AutoFlash-RAG-Assistant/
 ├── src/
-│   ├── ingest.py          # build the index from data/raw/
-│   ├── retrieval.py       # dense + BM25 + RRF + cross-encoder rerank + gate
+│   ├── ingest.py           # build the index from data/raw/
+│   ├── retrieval.py        # dense + BM25 + RRF + cross-encoder rerank + gate
+│   ├── query_logic.py      # pure guards / language routing / abstention (SDK-free)
+│   ├── chat_history.py     # history window + follow-up query rewrite (SDK-free)
+│   ├── gate_calibration.py # pure ROC / AUC / Youden threshold math (SDK-free)
 │   ├── main.py             # CLI chat
 │   ├── app.py              # Streamlit UI (multi-turn, history-aware rewrite)
 │   ├── config.py           # centralized config (env-overridable)
 │   └── foundry_setup.py    # CPU-first Foundry Local model loading
 ├── eval/
-│   ├── retrieval_smoke.py     # dense vs hybrid vs +rerank (hit@k, MRR)
+│   ├── retrieval_smoke.py     # dense vs hybrid vs +rerank (hit@k, MRR, per-language)
 │   ├── answer_quality_eval.py # citations / expected terms / abstention
-│   ├── eval_set.json
-│   └── answer_eval_set.json
-├── tests/                  # pytest: RRF, tokenization, gate, security guard, config
+│   ├── calibrate_gate.py      # gate ROC/AUC + score-distribution plot
+│   ├── multiturn_eval.py      # elliptical follow-up rewrite quality
+│   ├── eval_set.json          # 45 labeled retrieval cases (EN+TR, in/out-of-scope)
+│   ├── answer_eval_set.json   # 31 golden answer cases
+│   └── multiturn_eval_set.json
+├── tests/                  # pytest (SDK-free): retrieval math, guards, calibration, schemas
 ├── data/
 │   ├── SOURCES.md          # corpus provenance
 │   └── raw/                # source documents (gitignored)
@@ -196,9 +190,11 @@ python -m streamlit run src/app.py
 
 **Reproduce the evaluation:**
 ```bash
-python -m pytest -q
-python eval/retrieval_smoke.py
-python eval/answer_quality_eval.py
+python -m pytest -q                  # unit tests (no models; also runs in CI)
+python eval/retrieval_smoke.py       # hit@6 / MRR, per language, gate check
+python eval/answer_quality_eval.py   # citations / terms / abstention
+python eval/calibrate_gate.py        # gate ROC + AUC + distribution plot
+python eval/multiturn_eval.py        # follow-up rewrite quality
 ```
 
 Configuration (model aliases, `TOP_K`, gate threshold, etc.) is centralized in `src/config.py` and overridable via `AUTOFLASH_*` environment variables.

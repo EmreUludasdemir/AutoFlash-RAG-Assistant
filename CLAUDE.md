@@ -71,11 +71,22 @@ Out-of-scope queries **must abstain**, never fabricate.
   (`RRF_K=60`) → top-20 candidates → **cross-encoder rerank**
   (`cross-encoder/ms-marco-MiniLM-L-6-v2`, CPU) → `TOP_K=6`, plus the
   **confidence gate** `RERANK_GATE=0.0`.
-- [src/main.py](src/main.py) — CLI query loop: English retrieval-query rewrite
-  for known Turkish topics, gate → abstain/answer, deterministic direct answers
-  for smoke topics, out-of-scope security guard, citations, streaming.
-- [src/app.py](src/app.py) — Streamlit UI reusing `main`/`retrieval`; model load
-  via `@st.cache_resource`; sources expander shows rerank scores.
+- [src/query_logic.py](src/query_logic.py) — **SDK-free** pure logic: security
+  guard, Turkish detection, TR→EN retrieval-query mapping, abstention text.
+- [src/chat_history.py](src/chat_history.py) — **SDK-free** history window +
+  history-aware follow-up rewrite (chat client passed in as a parameter).
+- [src/gate_calibration.py](src/gate_calibration.py) — **SDK-free** ROC / AUC /
+  Youden-threshold math for gate calibration.
+- [src/main.py](src/main.py) — CLI query loop: gate → abstain/answer,
+  deterministic direct answers for smoke topics, citations, streaming.
+  Re-exports the `query_logic` helpers for backward compatibility.
+- [src/app.py](src/app.py) — Streamlit UI reusing `query_logic`/`chat_history`/
+  `retrieval`; model load via `@st.cache_resource`; sources expander shows
+  rerank scores.
+
+Keep pure logic in the SDK-free modules: the pytest suite and GitHub Actions CI
+([.github/workflows/ci.yml](.github/workflows/ci.yml)) import them in
+environments without `foundry_local_sdk`/`streamlit` installed.
 
 ## Invariants — do NOT regress
 
@@ -93,25 +104,38 @@ Out-of-scope queries **must abstain**, never fabricate.
 ## Eval commands (the regression gate)
 
 ```
+.venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\python.exe eval\retrieval_smoke.py
 .venv\Scripts\python.exe eval\answer_quality_eval.py
+.venv\Scripts\python.exe eval\calibrate_gate.py
+.venv\Scripts\python.exe eval\multiturn_eval.py
 ```
 
-Expected baselines:
-- `retrieval_smoke.py`: MRR **0.69 / 0.90 / 1.00** for dense / hybrid /
-  hybrid+rerank; out-of-scope seed/key below gate.
-- `answer_quality_eval.py`: **7/7** passed; the seed/key cases abstain without
-  fabricating.
+The eval sets were expanded on 2026-07-07 (retrieval: 6 → 45 cases with EN/TR
+breakdown and 6 out-of-scope cases; answer quality: 7 → 31 cases; new gate
+calibration + multi-turn rewrite evals). **Baselines for the expanded sets
+have not been measured yet** — the model-backed evals only run on the Foundry
+Local (Windows) machine. On the first run after this change, record the new
+hit@6/MRR (all/en/tr), answer-quality pass count, gate AUC/threshold table,
+and multi-turn numbers here as the go-forward baseline.
 
-After ANY change, re-run BOTH and confirm: MRR unchanged, answer-quality still
-7/7, seed/key still abstains. Requires `data/index.json` (rebuild with
+Historical baselines on the original small sets: `retrieval_smoke.py` MRR
+**0.69 / 0.90 / 1.00** (dense / hybrid / hybrid+rerank);
+`answer_quality_eval.py` **7/7** passed.
+
+Invariants regardless of set size: every security-category out-of-scope case
+(seed/key etc.) abstains without fabricating, and `pytest -q` stays green
+(it needs no models and also runs in CI). After ANY change, re-run the evals
+and confirm no metric moved down. Requires `data/index.json` (rebuild with
 `.venv\Scripts\python.exe src\ingest.py` if missing).
 
 ## Never commit (already in .gitignore)
 
 `.venv/`, `__pycache__/`, `*.pyc`, `data/index.json`, `data/raw/*` (except
-`.gitkeep`), `eval/answer_quality_report.json`, `.env`, `desktop.ini`, caches
-(`.mypy_cache/`).
+`.gitkeep`), `eval/answer_quality_report.json`, `eval/gate_calibration.json`,
+`eval/multiturn_eval_report.json`, `.env`, `desktop.ini`, caches
+(`.mypy_cache/`). The plot `eval/gate_calibration.png` IS committable (it is
+embedded in the README).
 
 ## Workflow expectations
 
