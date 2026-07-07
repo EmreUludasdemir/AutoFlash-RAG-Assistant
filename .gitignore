@@ -7,4 +7,6 @@ data/index.json
 data/raw/*
 !data/raw/.gitkeep
 eval/answer_quality_report.json
+eval/gate_calibration.json
+eval/multiturn_eval_report.json
 desktop.ini

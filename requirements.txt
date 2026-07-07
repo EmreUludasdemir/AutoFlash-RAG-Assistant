@@ -10,3 +10,4 @@ streamlit              # local web UI
 sentence-transformers  # cross-encoder reranking (Week 3 stretch)
 # ragas                 # RAG evaluation (Week 4 stretch)
 pytest                 # unit tests for pure retrieval/gate/security logic
+matplotlib             # gate-calibration plot (eval/calibrate_gate.py)
