@@ -7,3 +7,7 @@ data/index.json
 data/raw/*
 !data/raw/.gitkeep
 eval/answer_quality_report.json
+desktop.ini
+Thumbs.db
+ehthumbs.db
+.DS_Store

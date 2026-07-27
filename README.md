@@ -4,7 +4,7 @@ A **fully offline** retrieval-augmented generation (RAG) assistant for **ECU dia
 
 **Author:** Emre Uludaşdemir · [GitHub](https://github.com/EmreUludasdemir) · [LinkedIn](https://www.linkedin.com/in/emre-uluda%C5%9Fdemir-297902284/)
 
-> Still to fill in before publishing: the demo video link below, and a `LICENSE` file (see [License](#license)).
+> Still to fill in before publishing: the demo video link below.
 
 ---
 
@@ -223,4 +223,4 @@ The corpus is built from openly available engineering documentation — `python-
 
 ## License
 
-MIT — add a `LICENSE` file if you want this to be explicit. Source documents retain their respective upstream licenses (see `data/SOURCES.md`).
+This project is licensed under the MIT License — see [LICENSE](LICENSE). Source documents retain their respective upstream licenses (see `data/SOURCES.md`).
