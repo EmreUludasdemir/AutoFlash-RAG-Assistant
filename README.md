@@ -4,8 +4,6 @@ A **fully offline** retrieval-augmented generation (RAG) assistant for **ECU dia
 
 **Author:** Emre Uludaşdemir · [GitHub](https://github.com/EmreUludasdemir) · [LinkedIn](https://www.linkedin.com/in/emre-uluda%C5%9Fdemir-297902284/)
 
-> Still to fill in before publishing: the demo video link below.
-
 ---
 
 ## Overview
@@ -17,8 +15,6 @@ The project is intentionally scoped to **engineering and educational** content: 
 ---
 
 ## Demo
-
-▶️ **2-minute walkthrough:** _[video link — add when recorded]_
 
 Three representative interactions show the core capabilities:
 
